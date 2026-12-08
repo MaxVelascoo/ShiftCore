@@ -1,6 +1,6 @@
 # ShiftCore: Zwift Click V2 BLE diagnostics
 
-ShiftCore is a Connect IQ Data Field proof of concept for the Garmin Edge 530. The current build scans BLE advertisements and reports scan status, an approximate count of distinct advertised names, and whether it has identified the left or right Zwift Click V2 pod from Zwift manufacturer data. It does not connect to either pod, authenticate, decode button notifications, connect to a trainer, or send commands.
+ShiftCore is a Connect IQ Data Field for Garmin Edge 530. Build **v0.3.0** scans BLE advertisements, identifies Click V2 pods, and attempts a diagnostic GATT connection to the right pod. It checks access to the expected Zwift service and three characteristics. It does not connect to the left pod, authenticate, send protocol writes, decode button notifications, connect to a trainer, or send trainer commands.
 
 The physical controller is a Click V2 pair: the right pod has letter buttons and Plus; the left pod has directional arrows. The standalone MVP focuses on the right pod. Planned controls are **Plus = shift up** and **B = shift down**. This mapping is not implemented yet.
 
@@ -10,16 +10,18 @@ The physical controller is a Click V2 pair: the right pod has letter buttons and
 - Product target: `edge530`; project API minimum: 3.1.0.
 - The installed SDK documents `Toybox.BluetoothLowEnergy` for Data Fields and lists Edge 530 as a supported device. The scanner uses documented API 3.1 methods including `BluetoothLowEnergy.setDelegate`, `setScanState`, `BleDelegate.onScanResults`, `ScanResult.getManufacturerSpecificData`, and `ScanResult.getDeviceName`.
 - The `BluetoothLowEnergy` permission is declared in `manifest.xml`.
-- These facts establish compile/API availability only. They do not prove on-device Click V2 discovery or GATT compatibility.
-- The diagnostic screen identifies this null-safety build as **SHIFTCORE v0.2.1**.
+- The v0.2.1 scan is physically validated on the Edge 530. The v0.3.0 GATT connection and characteristic discovery still need physical validation.
+- The diagnostic screen identifies this build as **SHIFTCORE v0.3.0**.
 
 Compile and sign for the Edge 530 from this directory:
 
 ```sh
 SDK="$HOME/Library/Application Support/Garmin/ConnectIQ/Sdks/connectiq-sdk-mac-8.4.1-2026-02-03-e9f77eeaa"
 DEV_KEY="$HOME/Documents/Personal/Garmin/developer_key"
-"$SDK/bin/monkeyc" -d edge530 -f monkey.jungle -o bin/EdgeShift.prg -y "$DEV_KEY"
+"$SDK/bin/monkeyc" -d edge530 -f monkey.jungle -o bin/EdgeShift.prg -y "$DEV_KEY" -w --build-stats 0
 ```
+
+Latest signed v0.3.0 build with SDK 8.4.1: foreground data **5,521 bytes**, foreground code **13,381 bytes**, total PRG **124,428 bytes**. The build reports no Monkey C source warnings. Two existing resource warnings remain: the manifest declares no supported languages, and the 24×24 launcher icon is scaled to the Edge 530's 35×35 size.
 
 ## Research findings
 
@@ -35,7 +37,7 @@ The cited implementations use Zwift's Bluetooth SIG company identifier **0x094A*
 | `0x0A` | Click V2 right pod |
 | `0x0B` | Click V2 left pod |
 
-The V2 side IDs are defined in [zwiftboard's protocol constants](https://github.com/thomaschampagne/zwiftboard/blob/dev/internal/zwift/protocol.go) and are also used by [Swift Click's scanner](https://github.com/benoitzelsmann/swift-click/blob/main/swift_click/ble/controller.py) and [FreeBikeControl](https://github.com/grachpower/free-bike-control/blob/main/freeBikeControl/ClickBluetooth.swift). On raw BLE manufacturer AD data, the company identifier is little-endian (`4A 09`) before the vendor byte. The Garmin `getManufacturerSpecificData(0x094A)` API is keyed by company ID; the scanner accepts either the vendor payload alone or a raw payload that still includes `4A 09`. The returned byte layout still needs confirmation against the physical Edge 530.
+The V2 side IDs are defined in [zwiftboard's protocol constants](https://github.com/thomaschampagne/zwiftboard/blob/dev/internal/zwift/protocol.go) and are also used by [Swift Click's scanner](https://github.com/benoitzelsmann/swift-click/blob/main/swift_click/ble/controller.py) and [FreeBikeControl](https://github.com/grachpower/free-bike-control/blob/main/freeBikeControl/ClickBluetooth.swift). On raw BLE manufacturer AD data, the company identifier is little-endian (`4A 09`) before the vendor byte. The Garmin `getManufacturerSpecificData(0x094A)` API is keyed by company ID; the scanner accepts either the vendor payload alone or a raw payload that still includes `4A 09`. The physical v0.2.1 test confirms the parser recognizes both actual Click V2 advertisements on the Edge 530.
 
 The diagnostic Data Field recognizes the sides from manufacturer data, not from advertised names. It reports `RIGHT V2 FOUND`, `LEFT V2 FOUND`, or Click V1 if seen. A name match alone is not enough to claim a V2 side.
 
@@ -73,9 +75,11 @@ Keep-alive reports also differ. Swift Click writes `RideOn` periodically (3 seco
 
 ### Garmin Connect IQ API fit
 
-The installed SDK's local `Toybox/BluetoothLowEnergy` documentation lists Edge 530 and Data Field as supported, and the scanner APIs compile for `edge530`. The SDK documents `pairDevice`, `Device.getService`, `Service.getCharacteristic`, characteristic read/write requests, and the BLE delegate's characteristic-change callback. A physical GATT connection, notification setup, connection-count impact, and right-pod behavior on the Edge 530 remain unverified. In particular, do not assume the desktop implementations' subscription workflow maps directly to Monkey C.
+The installed SDK's local `Toybox/BluetoothLowEnergy` documentation lists Edge 530 and Data Field as supported. The v0.3.0 scanner registers the Zwift service and the Async, Sync RX, and Sync TX characteristics with `registerProfile()` and checks registration in `onProfileRegister()`. Garmin documents `pairDevice(ScanResult)` as returning `Device or Null`; the app retains the selected right-pod `ScanResult` and treats only `onConnectedStateChanged(..., CONNECTION_STATE_CONNECTED)` as a successful connection. A null result from `Device.getService()` or `Service.getCharacteristic()` is checked before use. `pairDevice()` pairing is app-instance scoped and does not persist across app instances. The installed SDK's `System.getSystemStats().freeMemory` provides the optional runtime memory value shown in the UI.
 
-Official API reference: [Toybox.BluetoothLowEnergy](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy.html), [ScanResult](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy/ScanResult.html), [Characteristic](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy/Characteristic.html), and [BleDelegate](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy/BleDelegate.html).
+These APIs compile for `edge530`, but actual GATT connection and characteristic discovery remain unverified on hardware. The profile registers the CCCD descriptors for the two notification/indication characteristics but does not enable them or send data. Do not assume the desktop implementations' subscription workflow maps directly to Monkey C.
+
+Official API reference: [Toybox.BluetoothLowEnergy](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy.html), [ScanResult](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy/ScanResult.html), [Device](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy/Device.html), [Characteristic](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy/Characteristic.html), [BleDelegate](https://developer.garmin.com/connect-iq/api-docs/Toybox/BluetoothLowEnergy/BleDelegate.html), [Timer](https://developer.garmin.com/connect-iq/api-docs/Toybox/Timer/Timer.html), and [System.Stats](https://developer.garmin.com/connect-iq/api-docs/Toybox/System/Stats.html).
 
 ## Implementations reviewed and source licenses
 
@@ -92,7 +96,7 @@ No third-party source code has been copied into ShiftCore. Protocol facts were i
 ## Current diagnostic limits and unverified assumptions
 
 - The on-screen general device count is approximate: Connect IQ `ScanResult` does not expose a stable BLE address. It counts distinct advertised names plus at most one anonymous advertiser.
-- V2 detection assumes the manufacturer-data lookup returns either the Zwift vendor payload or the raw bytes beginning with `4A 09`; the physical Edge must confirm which layout is returned.
+- V2 detection accepts either the Zwift vendor payload or raw bytes beginning with `4A 09`. The physical v0.2.1 test confirms at least one supported layout for the actual pods; the returned bytes are not shown in the diagnostic UI.
 - A matching `0x0A` or `0x0B` identifies a Click V2 side according to the cited implementations. v0.2.1 physically detected both pods on the Edge 530; this does not establish GATT or button support.
 - The Click V2 GATT service may be hidden or behave differently before/after use with Zwift. Scanner visibility does not prove service discovery, notification access, or standalone button events.
 - The left pod's unlock behavior, the minimum right-pod handshake, idle timeout, keep-alive effect, and reconnect timing have not been validated with the actual controller firmware.
@@ -116,9 +120,9 @@ Monkey C `try/catch` handles nonfatal `Lang.Exception` exceptions. Garmin's [Exc
 
 Physical test on Garmin Edge 530 (firmware **9.75**, reported Connect IQ runtime **5.2.0**) passed. The installed v0.2.1 field displayed **DEVICES 1**, **RIGHT V2 FOUND**, and **LEFT V2 FOUND**. The previous `Unexpected Type` runtime crash did not recur during the retest. This validates Click V2 advertisement identification and scanner stability in that physical test. `DEVICES` remains an approximate count: it counts distinct advertised names plus at most one anonymous advertiser, so unnamed advertisers can be grouped together. GATT connection, service/characteristic access, button notifications, and trainer control remain unvalidated.
 
-## Next milestone: v0.3.0 GATT diagnostics
+## v0.3.0 GATT diagnostic implementation
 
-v0.3.0 targets only the Click V2 right pod (`0x094A` manufacturer ID, device type `0x0A`). It will retain the matching `ScanResult`, register the Zwift custom service and its expected characteristics using the installed SDK's BLE profile APIs, request connection with `pairDevice()`, and confirm the result only from the BLE connection-state callback. It will inspect service and characteristic availability with nullable-result checks, bounded connection timeout/retry behavior, and diagnostic UI. It will not connect to the left pod, send handshake/protocol writes, authenticate with Zwift, or control a trainer. Stable GATT operation remains subject to physical Edge 530 validation.
+v0.3.0 targets only the Click V2 right pod (`0x094A` manufacturer ID, device type `0x0A`). It retains the matching `ScanResult`, registers the Zwift custom service and its expected characteristics, stops scanning before calling `pairDevice()`, and reports connection only after the BLE state callback. It inspects the service and Async/Sync RX/Sync TX characteristic objects with nullable-result checks. Each app run is limited to three connection attempts with a 15-second attempt timeout and a 3-second delay before rescanning. The UI shows scan and connection states, service/characteristic availability, attempts, last error, and free runtime memory. It does not connect to the left pod, send handshake/protocol writes, authenticate with Zwift, or control a trainer. Stable GATT operation remains subject to physical Edge 530 validation.
 
 ## Physical deployment and retest
 
@@ -129,12 +133,19 @@ find /Volumes/GARMIN/Garmin/Apps -maxdepth 1 -name '._EdgeShift*' -delete
 cp -X bin/EdgeShift.prg /Volumes/GARMIN/Garmin/Apps/EdgeShift.prg
 ```
 
-Safely eject the device, open the field during an activity, and confirm the screen says **SHIFTCORE v0.2.1**. The physical retest has confirmed the right and left Click V2 advertisements and no repeat crash. Retrieve `CIQ_LOG.YML` after future tests if the crash recurs; old crash entries remain historical and must be compared by timestamp with the build installation.
+Safely eject the device, open the field during an activity, and confirm the screen says **SHIFTCORE v0.3.0**. v0.2.1 advertisement detection and scanner stability are physically validated; v0.3.0 GATT connection is not yet validated. Retrieve `CIQ_LOG.YML` after any crash and compare its entry timestamps with the build installation; old entries remain historical.
 
-## Physical scan test
+## Physical GATT test
 
-1. Rebuild `bin/EdgeShift.prg` with the command above and copy it to `GARMIN/Garmin/Apps/EdgeShift.prg` on the Edge 530.
+1. Rebuild and sign `bin/EdgeShift.prg`. With the Edge 530 mounted as `GARMIN`, remove stale AppleDouble files and copy with `cp -X`:
+
+   ```sh
+   find /Volumes/GARMIN/Garmin/Apps -maxdepth 1 -name '._EdgeShift*' -delete
+   cp -X bin/EdgeShift.prg /Volumes/GARMIN/Garmin/Apps/EdgeShift.prg
+   ```
+
 2. Safely eject the Garmin. In an indoor cycling activity, add EdgeShift as a Connect IQ Data Field and display it.
-3. Wake the right Click V2 pod by pressing a button. Keep it disconnected from Zwift and other BLE hosts during the scan.
-4. Confirm whether the Data Field reports **RIGHT V2 FOUND**. Wake the left pod separately to verify that it reports **LEFT V2 FOUND**.
-5. Record the controller firmware and result. Do not treat simulator results as BLE hardware validation.
+3. Keep the left pod nearby but do not attempt to connect it. Wake the right Click V2 pod and keep it disconnected from Zwift and other BLE hosts.
+4. Confirm the UI progresses from `CONN CONNECTING` to `CONN CONNECTED`, then reports `SVC FOUND` and `CH A1 R1 T1`. `TRY 1/3` shows the attempt count; `FREE ...K` reports runtime free memory when available.
+5. If connection fails, note `ERR`, the final connection state, and the attempt count. Repeated advertisements should not cause extra pairing requests in one attempt. After disconnect/retry, collect `CIQ_LOG.YML` and report the device firmware and screen values.
+6. This diagnostic build does not enable notifications, read button events, write a handshake, or control a trainer. A simulator result is not BLE hardware validation.

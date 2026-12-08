@@ -80,7 +80,7 @@ Trainer-specific implementations should be isolated behind dedicated adapters.
 - Scan for nearby BLE devices.
 - Identify Click V2 right and left pods from Zwift manufacturer data, and distinguish them from Click V1.
 - Physical advertisement detection is validated for both Click V2 pods on the Edge 530; the right pod is the only GATT connection target in v0.3.0.
-- Investigate right-pod GATT discovery and connection without sending handshake commands; keep account/cloud unlock out of the MVP.
+- Implement and physically validate right-pod GATT connection and expected characteristic discovery without sending handshake commands; keep account/cloud unlock out of the MVP.
 - Receive and decode Plus and B button press/release events; planned mapping is Plus = shift up, B = shift down.
 - Display scan/controller diagnostics. Do not add trainer control in this phase.
 
@@ -132,4 +132,4 @@ v0.2.1 physical validation passed on the Garmin Edge 530 (firmware 9.75; reporte
 
 Next milestone: v0.3.0 diagnostic GATT connection to the Zwift Click V2 right pod only. Register the verified Zwift service profile, connect through `pairDevice()`, confirm connection only from the BLE connection-state callback, and inspect registered services and characteristics without sending protocol writes.
 
-The project has been created using the Connect IQ Data Field template. No Click V2 GATT connection, handshake, button decoding, or trainer control has been validated on physical hardware yet.
+The v0.3.0 diagnostic GATT implementation compiles and is signed for `edge530`; physical connection and service/characteristic discovery remain pending. No handshake, button decoding, or trainer control has been implemented or validated on physical hardware.
