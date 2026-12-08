@@ -19,7 +19,7 @@ The application should run as a Connect IQ Data Field during a standard indoor c
 
 This hardware is the initial development and testing environment, not the intended limit of product compatibility.
 
-The standalone first MVP targets only the right Click V2 pod. The planned map is Plus = shift up and B = shift down. Do not treat manufacturer data or a successful scan as proof of physical compatibility; validate on the Edge 530 with the actual pods.
+The standalone first MVP targets only the right Click V2 pod. The planned map is Plus = shift up and B = shift down. v0.2.1 advertisement detection has been physically validated on the Edge 530 with both Click V2 pods; do not extend that validation claim to GATT access, button notifications, or trainer control until each is tested on hardware.
 
 ## Long-term product vision
 
@@ -79,8 +79,8 @@ Trainer-specific implementations should be isolated behind dedicated adapters.
 - Verify BluetoothLowEnergy support and permissions.
 - Scan for nearby BLE devices.
 - Identify Click V2 right and left pods from Zwift manufacturer data, and distinguish them from Click V1.
-- Confirm the right pod on physical Edge 530 hardware before claiming compatibility.
-- After scan validation, investigate GATT discovery and the right-pod handshake; keep account/cloud unlock out of the MVP.
+- Physical advertisement detection is validated for both Click V2 pods on the Edge 530; the right pod is the only GATT connection target in v0.3.0.
+- Investigate right-pod GATT discovery and connection without sending handshake commands; keep account/cloud unlock out of the MVP.
 - Receive and decode Plus and B button press/release events; planned mapping is Plus = shift up, B = shift down.
 - Display scan/controller diagnostics. Do not add trainer control in this phase.
 
@@ -128,6 +128,8 @@ Do not control the trainer during this phase.
 
 ## Current milestone
 
-Phase 1: validate discovery and receive real Zwift Click V2 right-pod button events on a physical Garmin Edge 530. The current diagnostic scanner has not yet been validated against the physical controller.
+v0.2.1 physical validation passed on the Garmin Edge 530 (firmware 9.75; reported Connect IQ runtime 5.2.0): the display showed `DEVICES 1`, `RIGHT V2 FOUND`, and `LEFT V2 FOUND`, and the previous runtime crash did not recur in the retest. The generic count is approximate and unnamed advertisements may be grouped as one. This confirms advertisement detection and scanner stability in that retest only; it does not confirm GATT connection, characteristic discovery, or button notifications.
+
+Next milestone: v0.3.0 diagnostic GATT connection to the Zwift Click V2 right pod only. Register the verified Zwift service profile, connect through `pairDevice()`, confirm connection only from the BLE connection-state callback, and inspect registered services and characteristics without sending protocol writes.
 
 The project has been created using the Connect IQ Data Field template. No Click V2 GATT connection, handshake, button decoding, or trainer control has been validated on physical hardware yet.

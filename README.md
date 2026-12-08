@@ -93,7 +93,7 @@ No third-party source code has been copied into ShiftCore. Protocol facts were i
 
 - The on-screen general device count is approximate: Connect IQ `ScanResult` does not expose a stable BLE address. It counts distinct advertised names plus at most one anonymous advertiser.
 - V2 detection assumes the manufacturer-data lookup returns either the Zwift vendor payload or the raw bytes beginning with `4A 09`; the physical Edge must confirm which layout is returned.
-- A matching `0x0A` or `0x0B` identifies a Click V2 side according to the cited implementations, but physical detection has not been tested with these pods.
+- A matching `0x0A` or `0x0B` identifies a Click V2 side according to the cited implementations. v0.2.1 physically detected both pods on the Edge 530; this does not establish GATT or button support.
 - The Click V2 GATT service may be hidden or behave differently before/after use with Zwift. Scanner visibility does not prove service discovery, notification access, or standalone button events.
 - The left pod's unlock behavior, the minimum right-pod handshake, idle timeout, keep-alive effect, and reconnect timing have not been validated with the actual controller firmware.
 - No cloud authentication, trainer control, button decoding, virtual gears, or monetization is implemented.
@@ -110,11 +110,15 @@ The scanner now:
 - Saturates diagnostic counters at 999999 for advertisements received, missing manufacturer data, recognized Zwift payloads, and processing errors. It logs the counter summary every 32 advertisements and logs individual processing errors.
 - Keeps BLE API calls inside the callback guarded by per-advertisement exception handling where recoverable; generic discovery still depends on the BLE result object and its documented getters being usable.
 
-Monkey C `try/catch` handles nonfatal `Lang.Exception` exceptions. Garmin's [Exceptions and Errors guide](https://developer.garmin.com/connect-iq/monkey-c/exceptions-and-errors/) states that fatal runtime errors, including **Unexpected Type**, cannot be caught. The null/type/length checks are therefore the primary protection. The per-advertisement catch is for recoverable exceptions only; physical validation must confirm that malformed or absent manufacturer fields no longer terminate the field.
+Monkey C `try/catch` handles nonfatal `Lang.Exception` exceptions. Garmin's [Exceptions and Errors guide](https://developer.garmin.com/connect-iq/monkey-c/exceptions-and-errors/) states that fatal runtime errors, including **Unexpected Type**, cannot be caught. The null/type/length checks are therefore the primary protection. The per-advertisement catch is for recoverable exceptions only.
 
-### Physical result after build v0.2.1
+### Physical validation result for build v0.2.1
 
-On the physical Edge 530, the installed field displayed **RIGHT V2 FOUND**, **LEFT V2 FOUND**, and **DEVICES 1**. This confirms that the scanner recognized both Click V2 manufacturer IDs on this device. `DEVICES` is intentionally approximate: it counts distinct advertised names plus at most one anonymous advertiser, so two unnamed pods can be reported as one generic device. This observation does not validate GATT connection, button notifications, or the null-manufacturer-data path under a sustained scan; review the resulting `CIQ_LOG.YML` for the diagnostic counters and confirm no repeat crash before considering the crash fix fully validated.
+Physical test on Garmin Edge 530 (firmware **9.75**, reported Connect IQ runtime **5.2.0**) passed. The installed v0.2.1 field displayed **DEVICES 1**, **RIGHT V2 FOUND**, and **LEFT V2 FOUND**. The previous `Unexpected Type` runtime crash did not recur during the retest. This validates Click V2 advertisement identification and scanner stability in that physical test. `DEVICES` remains an approximate count: it counts distinct advertised names plus at most one anonymous advertiser, so unnamed advertisers can be grouped together. GATT connection, service/characteristic access, button notifications, and trainer control remain unvalidated.
+
+## Next milestone: v0.3.0 GATT diagnostics
+
+v0.3.0 targets only the Click V2 right pod (`0x094A` manufacturer ID, device type `0x0A`). It will retain the matching `ScanResult`, register the Zwift custom service and its expected characteristics using the installed SDK's BLE profile APIs, request connection with `pairDevice()`, and confirm the result only from the BLE connection-state callback. It will inspect service and characteristic availability with nullable-result checks, bounded connection timeout/retry behavior, and diagnostic UI. It will not connect to the left pod, send handshake/protocol writes, authenticate with Zwift, or control a trainer. Stable GATT operation remains subject to physical Edge 530 validation.
 
 ## Physical deployment and retest
 
@@ -125,7 +129,7 @@ find /Volumes/GARMIN/Garmin/Apps -maxdepth 1 -name '._EdgeShift*' -delete
 cp -X bin/EdgeShift.prg /Volumes/GARMIN/Garmin/Apps/EdgeShift.prg
 ```
 
-Safely eject the device, open the field during an activity, and confirm the screen says **SHIFTCORE v0.2.1**. Retest with Zwift manufacturer data both absent and present, then retrieve the Garmin `CIQ_LOG.YML` and confirm there is no repeat crash and that the bounded `ADV / MISS / ZWIFT / ERR` summary appears in the log. This fix is not considered physically validated until that retest is completed on the Edge 530.
+Safely eject the device, open the field during an activity, and confirm the screen says **SHIFTCORE v0.2.1**. The physical retest has confirmed the right and left Click V2 advertisements and no repeat crash. Retrieve `CIQ_LOG.YML` after future tests if the crash recurs; old crash entries remain historical and must be compared by timestamp with the build installation.
 
 ## Physical scan test
 
