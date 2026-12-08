@@ -6,7 +6,7 @@ import Toybox.WatchUi;
 
 class EdgeShiftView extends WatchUi.DataField {
 
-    private const BUILD_VERSION = "0.2.1";
+    private const BUILD_VERSION = "0.3.0";
     private var mScanner as ShiftBleScanner;
     private var mFirstUpdateLogged as Boolean;
 
@@ -44,46 +44,44 @@ class EdgeShiftView extends WatchUi.DataField {
 
         (View.findDrawableById("Background") as Background).setColor(backgroundColor);
 
-        var title = View.findDrawableById("title") as Text;
-        title.setText("SHIFTCORE v" + BUILD_VERSION);
-        title.setColor(textColor);
-
-        var status = View.findDrawableById("status") as Text;
-        status.setText("BLE " + mScanner.getScanStatus());
-        status.setColor(textColor);
-
-        var count = View.findDrawableById("count") as Text;
-        count.setText("DEVICES " + mScanner.getDeviceCount());
-        count.setColor(textColor);
-
-        var right = View.findDrawableById("right") as Text;
         var rightStatus = "RIGHT V2 WAIT";
         if (mScanner.isRightClickV2Found()) {
             rightStatus = "RIGHT V2 FOUND";
         }
-        right.setText(rightStatus);
-        right.setColor(textColor);
 
-        var left = View.findDrawableById("left") as Text;
-        var leftStatus = "LEFT V2 WAIT";
-        if (mScanner.isLeftClickV2Found()) {
-            leftStatus = "LEFT V2 FOUND";
-        }
-        left.setText(leftStatus);
-        left.setColor(textColor);
-
-        var clickV1 = View.findDrawableById("clickV1") as Text;
-        if (mScanner.isClickV1Found()) {
-            clickV1.setText("CLICK V1 ALSO SEEN");
-        } else {
-            clickV1.setText("");
-        }
-        clickV1.setColor(textColor);
+        setLabel("title", "SHIFTCORE v" + BUILD_VERSION, textColor);
+        setLabel("status", "SCAN " + mScanner.getScanStatus(), textColor);
+        setLabel("count", "DEVICES " + mScanner.getDeviceCount(), textColor);
+        setLabel("right", rightStatus, textColor);
+        setLabel("left", "CONN " + mScanner.getConnectionState(), textColor);
+        setLabel("clickV1", "SVC " + mScanner.getServiceState(), textColor);
+        setLabel("characteristics", "CH " + mScanner.getCharacteristicSummary(), textColor);
+        setLabel("attempts", "TRY " + mScanner.getConnectionAttempts() + "/3", textColor);
+        setLabel("error", "ERR " + mScanner.getLastError(), textColor);
+        setLabel("memory", getMemoryLabel(), textColor);
 
         View.onUpdate(dc);
         if (!mFirstUpdateLogged) {
             mFirstUpdateLogged = true;
             System.println("ShiftCore DataField rendered first update");
         }
+    }
+
+    private function setLabel(id as String, value as String, color) as Void {
+        var label = View.findDrawableById(id) as Text;
+        label.setText(value);
+        label.setColor(color);
+    }
+
+    private function getMemoryLabel() as String {
+        try {
+            var stats = System.getSystemStats();
+            if (stats != null && stats.freeMemory instanceof Lang.Number) {
+                return "FREE " + (stats.freeMemory / 1024) + "K";
+            }
+        } catch (e) {
+            System.println("ShiftCore system memory stats unavailable");
+        }
+        return "FREE ?";
     }
 }
